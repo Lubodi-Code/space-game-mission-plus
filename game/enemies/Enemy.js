@@ -41,20 +41,21 @@ export class Enemy {
     this.phaseTimer = this.def.phaseInterval ? this.def.phaseInterval * (0.4 + Math.random() * 0.6) : 0
     this.phaseText = 0
 
-    const key = this.def.textureKey
-    this.sprite = scene.add.image(x, y, key)
-      .setScale(1).setDepth(15)
-    this.glow = scene.add.image(x, y, key)
-      .setScale(1.3)
-      .setAlpha(0.35)
-      .setBlendMode(glowBlend())
-      .setDepth(14)
-
-    // El cuerpo visible pasa a ThreeLayer; Phaser conserva estos sprites para
-    // input/minimapa y para que la lógica de combate no cambie.
-    // Con la capa 3D nadie los dibuja: invisibles, Phaser los salta sin procesarlos cada frame.
+    // Con la capa 3D el cuerpo lo dibuja ThreeLayer (instanciado) y nadie usa estas imágenes: no se
+    // crean, para no cargar la lista de Phaser con dos objetos por nave. Solo existen sin 3D.
     this.hidden2D = !!scene.three
-    if (this.hidden2D) { this.sprite.setVisible(false); this.glow.setVisible(false) }
+    this.sprite = null
+    this.glow = null
+    if (!this.hidden2D) {
+      const key = this.def.textureKey
+      this.sprite = scene.add.image(x, y, key)
+        .setScale(1).setDepth(15)
+      this.glow = scene.add.image(x, y, key)
+        .setScale(1.3)
+        .setAlpha(0.35)
+        .setBlendMode(glowBlend())
+        .setDepth(14)
+    }
 
     this.movement = MOVEMENT[this.def.movement]
     this.attack = ATTACK[this.def.attack]
@@ -79,8 +80,8 @@ export class Enemy {
         this.phased = !this.phased
         this.phaseTimer = this.phased ? this.def.phaseMs : this.def.phaseInterval
         const a = this.phased ? 0.3 : 1
-        this.sprite.setAlpha(a)
-        if (this.phased) this.glow.setAlpha(0.1)
+        this.sprite?.setAlpha(a)
+        if (this.phased) this.glow?.setAlpha(0.1)
       }
     }
     if (this.phaseText > 0) this.phaseText -= dt * 1000
@@ -88,9 +89,9 @@ export class Enemy {
     // Parálisis (Pulso EMP): no se mueve ni ataca; parpadea.
     if (this.stunMs > 0) {
       this.stunMs -= dt * 1000
-      this.glow.setAlpha(0.1 + Math.random() * 0.25)
-      this.sprite.setTint(this.stunMs > 0 ? 0x8be9fd : 0xffffff)
-      if (this.stunMs <= 0) this.sprite.clearTint()
+      this.glow?.setAlpha(0.1 + Math.random() * 0.25)
+      this.sprite?.setTint(this.stunMs > 0 ? 0x8be9fd : 0xffffff)
+      if (this.stunMs <= 0) this.sprite?.clearTint()
       return
     }
 
@@ -140,7 +141,7 @@ export class Enemy {
     if (this.slowMs > 0) {
       this.slowMs -= dt * 1000
       vmax *= this.slowFactor || 0.5
-      if (this.slowMs <= 0) { this.slowFactor = 1; this.sprite.clearTint() } else this.sprite.setTint(0x9ae8ff)
+      if (this.slowMs <= 0) { this.slowFactor = 1; this.sprite?.clearTint() } else this.sprite?.setTint(0x9ae8ff)
     }
     const vMag = Math.hypot(this.vx, this.vy)
     if (vMag > vmax) {
@@ -169,7 +170,7 @@ export class Enemy {
 
     if (this.flash > 0) {
       this.flash -= dt * 1000
-      if (this.flash <= 0) this.sprite.clearTint()
+      if (this.flash <= 0) this.sprite?.clearTint()
     }
   }
 
@@ -196,7 +197,7 @@ export class Enemy {
     }
     this.hp -= real
     this.flash = 70
-    this.sprite.setTintFill(mult < 1 ? 0x8a93a6 : 0xffffff)
+    this.sprite?.setTintFill(mult < 1 ? 0x8a93a6 : 0xffffff)
     if (this.hp <= 0) world.killEnemy(this)
   }
 

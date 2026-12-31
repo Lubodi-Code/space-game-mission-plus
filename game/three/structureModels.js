@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const DECORS = ['fast', 'triple', 'wide', 'heavy', 'pods', 'plasma', 'long', 'pierce']
 
@@ -85,7 +86,7 @@ export function createStructureModel({ role, sides, size, color, isCore }) {
     const key = sharing && `e${new THREE.Color(hex).getHex()}`
     if (key && shared.has(key)) return shared.get(key)
     const m = ownMaterial(new THREE.LineBasicMaterial({ color: hex, transparent: true,
-      opacity: powered ? 0.95 : 0.12, side: THREE.DoubleSide }))
+      opacity: powered ? 0.95 : 0.22 })) // sin DoubleSide: transparente + doble cara recompila el material en cada dibujo
     lineMaterials.add(m)
     if (key) shared.set(key, m)
     return m
@@ -286,17 +287,64 @@ export function createStructureModel({ role, sides, size, color, isCore }) {
     prism(model, r * 0.26, r * 0.86, top + r * 0.43, 6)
     shieldCrystal = orb(model, r * 0.31, 0, 0, top + r * 1.08)
     shieldDome = new THREE.Mesh(ownGeometry(new THREE.SphereGeometry(r * 1.12, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2)),
-      ownMaterial(new THREE.MeshBasicMaterial({ color: tint, wireframe: true, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })))
+      ownMaterial(new THREE.MeshBasicMaterial({ color: tint, wireframe: true, transparent: true, opacity: 0.51, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })))
     shieldDome.rotation.x = Math.PI / 2
     shieldDome.position.z = top + r * 0.2
     model.add(shieldDome)
   }
 
+  // Une las piezas fijas de cada grupo que comparten material: de ~15 draw calls por estructura a ~4.
+  // Lo que se anima por separado queda fuera; las bobinas del riel solo cambian de brillo, así que
+  // su contorno sí se une.
+  function bake(group, moving) {
+    const batches = new Map()
+    const put = (material, line, geometry) => {
+      const b = batches.get(material) || { line, list: [] }
+      b.list.push(geometry)
+      batches.set(material, b)
+    }
+    const drop = (o) => {
+      o.parent.remove(o)
+      o.geometry.dispose()
+      geometries.delete(o.geometry)
+    }
+    for (const mesh of [...group.children]) {
+      if (!mesh.isMesh || moving.has(mesh) || !tintMaterials.has(mesh.material)) continue
+      mesh.updateMatrix()
+      for (const line of [...mesh.children]) {
+        put(line.material, true, line.geometry.clone().applyMatrix4(mesh.matrix))
+        outlines.splice(outlines.indexOf(line), 1)
+        drop(line)
+      }
+      if (railCoils.includes(mesh)) continue
+      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
+      g.deleteAttribute('uv')
+      put(mesh.material, false, g.applyMatrix4(mesh.matrix))
+      drop(mesh)
+    }
+    for (const [material, { line, list }] of batches) {
+      const geometry = ownGeometry(mergeGeometries(list))
+      for (const g of list) g.dispose()
+      const o = line ? new THREE.LineSegments(geometry, material) : new THREE.Mesh(geometry, material)
+      o.matrixAutoUpdate = false // pieza fija: su matriz es la identidad
+      if (line) outlines.push(o)
+      group.add(o)
+    }
+  }
+  const moving = new Set([coreCrystal, spinner, shieldCrystal, ...healerOrbs, ...chargeBars])
+  const groups = []
+  model.traverse((o) => { if (o.isGroup) groups.push(o) })
+  for (const g of groups) bake(g, moving)
+  // El grupo inclinado solo cambia al construirse (setBuilding): sin esto Three recalculaba las
+  // matrices de todas las piezas de todas las estructuras en cada frame.
+  model.matrixAutoUpdate = false
+  model.updateMatrix()
+
   sharing = false
   const progress = new THREE.Mesh(
     ownGeometry(new THREE.RingGeometry(r * 1.12, r * 1.2, 24)),
     ownMaterial(new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.8,
-      side: THREE.DoubleSide, depthWrite: false })),
+      side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })),
   )
   progress.position.z = r * 0.03
   progress.visible = false
@@ -304,7 +352,7 @@ export function createStructureModel({ role, sides, size, color, isCore }) {
   const flash = new THREE.Mesh(
     ownGeometry(new THREE.RingGeometry(r * 0.8, r * 0.92, 24)),
     ownMaterial(new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0,
-      side: THREE.DoubleSide, depthWrite: false })),
+      side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })),
   )
   flash.position.z = top + r * 0.65
   flash.visible = false
@@ -321,9 +369,9 @@ export function createStructureModel({ role, sides, size, color, isCore }) {
   function setPowered(value) {
     powered = !!value
     for (const m of tintMaterials) m.emissiveIntensity = powered ? m.userData.litIntensity : 0.025
-    for (const m of lineMaterials) m.opacity = powered ? 0.95 : 0.12
+    for (const m of lineMaterials) m.opacity = powered ? 0.95 : 0.22
     if (cryoMist) cryoMist.material.opacity = powered ? 0.2 : 0.035
-    if (shieldDome) shieldDome.material.opacity = powered ? 0.3 : 0.035
+    if (shieldDome) shieldDome.material.opacity = powered ? 0.51 : 0.07
   }
   function setBuilding(frac) {
     const next = THREE.MathUtils.clamp(Number.isFinite(frac) ? frac : 0, 0, 1)
@@ -332,6 +380,7 @@ export function createStructureModel({ role, sides, size, color, isCore }) {
     if (Math.abs(next - building) < 0.004 && (next < 1 || !progress.visible)) return
     building = next
     model.scale.z = Math.max(0.03, building)
+    model.updateMatrix()
     progress.visible = building < 1
     if (!progress.visible) return
     // Arc conveys the actual completed fraction, including at zero.
@@ -468,7 +517,7 @@ export function createStructureModel({ role, sides, size, color, isCore }) {
     }
     if (shieldDome) {
       shieldDome.scale.setScalar(1 + 0.04 * Math.sin(t * 2.1))
-      shieldDome.material.opacity = (powered ? 0.3 : 0.035) * (0.85 + 0.15 * Math.sin(t * 2.1))
+      shieldDome.material.opacity = (powered ? 0.51 : 0.07) * (0.85 + 0.15 * Math.sin(t * 2.1))
     }
     if (plasma) plasma.scale.setScalar(1 + 0.13 * Math.sin(t * 4))
     if (decorGroup && decorAge < 1) {

@@ -13,12 +13,26 @@ export function updateEnemies(scene, delta) {
   scene.enemyGrid.clear()
   for (const e of scene.enemies) if (!e.dead) scene.enemyGrid.insert(e)
 
+  const mg = scene.meteorGrid
+  mg.clear()
+  mg.maxRadius = 0
+  for (const m of scene.meteorites) {
+    if (m.depleted) continue
+    mg.insert(m)
+    mg.maxRadius = Math.max(mg.maxRadius, m.radius || 26)
+  }
+
+  let anyDead = false
   for (let i = scene.enemies.length - 1; i >= 0; i--) {
     const e = scene.enemies[i]
     e.update(dt, scene.world, scene.time.now)
-    if (e.dead) {
-      scene.enemies.splice(i, 1)
-    }
+    if (e.dead) anyDead = true
+  }
+  // Una sola compactación en el mismo arreglo (varios sistemas guardan la referencia).
+  if (anyDead) {
+    let n = 0
+    for (const e of scene.enemies) if (!e.dead) scene.enemies[n++] = e
+    scene.enemies.length = n
   }
 
   // Barras de HP en lote (un solo Graphics para todos).

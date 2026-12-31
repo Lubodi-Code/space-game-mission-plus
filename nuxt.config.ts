@@ -41,6 +41,7 @@ export default defineNuxtConfig({
         'peerjs',
         'phaser', // CJS
         'three',
+        'three/addons/utils/BufferGeometryUtils.js',
         'three/examples/jsm/loaders/OBJLoader.js',
       ]
     }

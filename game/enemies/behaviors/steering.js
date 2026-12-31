@@ -56,11 +56,13 @@ export function separate(e, world) {
   const R = STEERING.separationRadius
   const grid = world.enemyGrid
   if (grid) {
-    grid.forEachNear(e.x, e.y, R, (o) => {
-      if (o === e || o.dead) return
-      const dx = e.x - o.x, dy = e.y - o.y
-      const d = Math.hypot(dx, dy)
-      if (d > 0 && d < R) { sx += (dx / d) / d; sy += (dy / d) / d; n++ }
+    // Es el bucle más caliente del enjambre: distancia al cuadrado primero, raíz solo si está cerca.
+    const ex = e.x, ey = e.y, R2 = R * R
+    grid.forEachNear(ex, ey, R, (o) => {
+      const dx = ex - o.x, dy = ey - o.y
+      const d2 = dx * dx + dy * dy
+      if (d2 >= R2 || d2 === 0 || o === e || o.dead) return
+      sx += dx / d2; sy += dy / d2; n++
     })
   }
   if (!n) return ZERO
@@ -75,14 +77,18 @@ export function avoidObstacles(e, world) {
   const hx = e.vx / vmag, hy = e.vy / vmag
   const look = STEERING.avoidLookahead
   let best = null, bestD = Infinity
-  for (const m of world.meteorites) {
-    if (m.depleted) continue
+  const consider = (m) => {
+    if (m.depleted) return
     const rx = m.x - e.x, ry = m.y - e.y
     const proj = rx * hx + ry * hy
-    if (proj < 0 || proj > look) continue
+    if (proj < 0 || proj > look) return
     const perp = Math.abs(rx * -hy + ry * hx)
     if (perp < (m.radius || 26) + e.radius && proj < bestD) { bestD = proj; best = { m, rx, ry, hx, hy } }
   }
+  // Solo los meteoritos de las celdas cercanas (antes: los ~150 del mapa por cada nave).
+  const grid = world.meteorGrid
+  if (grid) grid.forEachNear(e.x, e.y, look + (grid.maxRadius || 0) + e.radius, consider)
+  else for (const m of world.meteorites) consider(m)
   if (!best) return ZERO
   const side = (best.rx * -best.hy + best.ry * best.hx) > 0 ? -1 : 1
   const px = -best.hy * side, py = best.hx * side

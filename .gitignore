@@ -21,3 +21,8 @@ assets-src
 release/
 
 public/version.json
+
+# tomas crudas y videos del short (se regeneran con docs/promo/short/)
+docs/promo/short/tomas/
+docs/promo/short/*.mp4
+__pycache__/

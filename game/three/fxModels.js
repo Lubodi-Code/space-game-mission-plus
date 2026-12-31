@@ -76,7 +76,7 @@ function makeSlot(scene) {
   shards.frustumCulled = false
   root.add(shards)
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc476, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
   const ring = new THREE.Mesh(geometry('ring'), ringMat)
   ring.position.z = 2
   root.add(ring)

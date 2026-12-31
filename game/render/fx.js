@@ -7,8 +7,21 @@ import { LOW_GFX, RENDER_SCALE } from '~/game/quality.js'
 
 // Efectos visuales transitorios. Funciones que reciben `scene`; sin estado propio.
 
+// Cada Text de Phaser crea y sube su propia textura: en una oleada grande eran decenas por segundo.
+// Se reciclan por contenido (los premios se repiten: «+6», «+5»…) y hay un tope de textos a la vez.
+const MAX_FLOAT_TEXTS = 40
+const MAX_POOLED_TEXTS = 80
+
 export function spawnFloatingText(scene, x, y, text, color) {
-  const t = scene.add.text(x, y - 10, text, {
+  // GameScene.create() lo pone en null: al reiniciar, los textos viejos ya están destruidos.
+  const pool = scene._floatPool ||= { live: 0, size: 0, free: new Map() }
+  if (pool.live >= MAX_FLOAT_TEXTS) return
+  const key = `${text}|${color}`
+  let t = pool.free.get(key)?.pop()
+  if (t) {
+    pool.size--
+    t.setPosition(x, y - 10).setAlpha(1).setVisible(true).setActive(true)
+  } else t = scene.add.text(x, y - 10, text, {
     fontSize: '13px',
     fontFamily: 'monospace',
     color: color,
@@ -17,13 +30,21 @@ export function spawnFloatingText(scene, x, y, text, color) {
     strokeThickness: 3,
     resolution: RENDER_SCALE,
   }).setOrigin(0.5).setDepth(35)
+  pool.live++
   scene.tweens.add({
     targets: t,
     y: y - 10 - FX.floatRise,
     alpha: 0,
     duration: FX.floatTextMs,
     ease: 'Quad.out',
-    onComplete: () => t.destroy(),
+    onComplete: () => {
+      pool.live--
+      if (pool.size >= MAX_POOLED_TEXTS) { t.destroy(); return }
+      pool.size++
+      t.setVisible(false).setActive(false)
+      if (!pool.free.has(key)) pool.free.set(key, [])
+      pool.free.get(key).push(t)
+    },
   })
 }
 
@@ -195,7 +216,19 @@ export function drawJagged(g, x1, y1, x2, y2, color, width, a) {
     for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1])
     g.strokePath()
   }
-  g.fillStyle(0xffffff, 0.8 * a).fillCircle(x2, y2, width * 1.6)
+  g.fillStyle(0xffffff, 0.8 * a); fillDot(g, x2, y2, width * 1.6)
+}
+
+// Punto relleno barato: abanico de triángulos. fillCircle de Phaser arma ~100 vértices y los
+// triangula con earcut en cada llamada; en un impacto de pocos píxeles no se nota la diferencia.
+const DOT_SIDES = 12
+const DOT = Array.from({ length: DOT_SIDES }, (_, i) => [Math.cos(i / DOT_SIDES * Math.PI * 2), Math.sin(i / DOT_SIDES * Math.PI * 2)])
+export function fillDot(g, x, y, r) {
+  const ax = x + DOT[0][0] * r, ay = y + DOT[0][1] * r
+  for (let i = 1; i < DOT_SIDES - 1; i++) {
+    const p = DOT[i], q = DOT[i + 1]
+    g.fillTriangle(ax, ay, x + p[0] * r, y + p[1] * r, x + q[0] * r, y + q[1] * r)
+  }
 }
 
 export function drawBeam(g, x1, y1, x2, y2, color, width, a) {
@@ -204,11 +237,11 @@ export function drawBeam(g, x1, y1, x2, y2, color, width, a) {
   g.lineStyle(width, color, a); g.lineBetween(x1, y1, x2, y2)
   g.lineStyle(Math.max(1, width * 0.4), 0xffffff, a * 0.95); g.lineBetween(x1, y1, x2, y2) // núcleo caliente
   // Impacto: doble flash (color + blanco)
-  g.fillStyle(color, a * 0.5); g.fillCircle(x2, y2, width * 3.2)
-  g.fillStyle(0xffffff, a * 0.85); g.fillCircle(x2, y2, width * 1.3)
+  g.fillStyle(color, a * 0.5); fillDot(g, x2, y2, width * 3.2)
+  g.fillStyle(0xffffff, a * 0.85); fillDot(g, x2, y2, width * 1.3)
   // Boca del cañón
-  g.fillStyle(color, a * 0.6); g.fillCircle(x1, y1, width * 1.8)
-  g.fillStyle(0xffffff, a * 0.5); g.fillCircle(x1, y1, width * 0.8)
+  g.fillStyle(color, a * 0.6); fillDot(g, x1, y1, width * 1.8)
+  g.fillStyle(0xffffff, a * 0.5); fillDot(g, x1, y1, width * 0.8)
 }
 
 // Color y pulso de las esferas del Enjambre Sanador (compartido host/cliente).

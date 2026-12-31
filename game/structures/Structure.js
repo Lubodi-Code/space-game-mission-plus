@@ -176,13 +176,17 @@ export class Structure {
     this.hp -= dmg
     this.lastDamaged = this.scene.time.now // el Enjambre no cura hasta pasado healDamageCooldown
 
-    const fl = this.scene.add.image(this.x, this.y, 'glow')
-      .setTint(0xffffff).setBlendMode(glowBlend())
-      .setScale(0.08).setDepth(20)
-    this.scene.tweens.add({
-      targets: fl, alpha: 0, scale: 0.16, duration: 160,
-      onComplete: () => fl.destroy(),
-    })
+    // Un destello por estructura cada 60 ms: con cien naves pegándole a la vez se apilaban cientos.
+    if (!(this.lastDamaged - this._flashAt < 60)) {
+      this._flashAt = this.lastDamaged
+      const fl = this.scene.add.image(this.x, this.y, 'glow')
+        .setTint(0xffffff).setBlendMode(glowBlend())
+        .setScale(0.08).setDepth(20)
+      this.scene.tweens.add({
+        targets: fl, alpha: 0, scale: 0.16, duration: 160,
+        onComplete: () => fl.destroy(),
+      })
+    }
     if (this.isCore) {
       gameState.coreHp = Math.max(0, Math.ceil(this.hp))
       this.drawHpBar()

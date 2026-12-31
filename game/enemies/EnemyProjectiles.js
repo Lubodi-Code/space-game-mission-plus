@@ -1,6 +1,7 @@
 import { enemyImpactAt } from '~/game/systems/specialMeteors.js'
 import Phaser from 'phaser'
 import { sfxEnemyBeam } from '~/game/sound.js'
+import { fillDot } from '~/game/render/fx.js'
 
 // Diseño del proyectil enemigo según la nave (def.projStyle). El orden fija el índice que viaja
 // en el snapshot, así el cliente remoto dibuja el mismo proyectil que el host.
@@ -141,8 +142,8 @@ export class EnemyProjectileSystem {
       const w = b.width
       graphics.lineStyle(w * 3, b.color, a * 0.22); graphics.lineBetween(b.x1, b.y1, b.x2, b.y2)
       graphics.lineStyle(w, b.color, a);            graphics.lineBetween(b.x1, b.y1, b.x2, b.y2)
-      graphics.fillStyle(b.color, a * 0.9); graphics.fillCircle(b.x2, b.y2, w * 2.2)
-      graphics.fillStyle(b.color, a * 0.6); graphics.fillCircle(b.x1, b.y1, w * 1.4)
+      graphics.fillStyle(b.color, a * 0.9); fillDot(graphics, b.x2, b.y2, w * 2.2)
+      graphics.fillStyle(b.color, a * 0.6); fillDot(graphics, b.x1, b.y1, w * 1.4)
     }
   }
 

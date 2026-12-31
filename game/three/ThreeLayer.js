@@ -517,8 +517,11 @@ export class ThreeLayer {
         halo.position.z = -2
         halo.visible = !REDUCED_FX
         root.add(halo, model)
+        root.matrixAutoUpdate = false
+        root.updateMatrix()
         this.scene.add(root)
         e = {
+          shown: true,
           root, model, halo, variant, radius: m.radius, dying: false, dieT: 0,
           spin: (Math.random() - 0.5) * 0.6,
           axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
@@ -556,13 +559,18 @@ export class ThreeLayer {
       let e = this.structs.get(s)
       if (!e) {
         const root = createStructureModel({ role: s.role, sides: s.def.sides, size: s.radius, color: s.fxColor || s.def.color, isCore: false })
+        root.matrixAutoUpdate = false // no se mueven: la matriz se rehace solo si cambia la posición
         root.position.set(s.x, s.y, 4)
+        root.updateMatrix()
         this.scene.add(root)
         scene.cam?.ignore([s.glow, s.shape])
         e = { root, color: null, decorN: 0, powered: null }
         this.structs.set(s, e)
       }
-      e.root.position.set(s.x, s.y, 4)
+      if (e.root.position.x !== s.x || e.root.position.y !== s.y) {
+        e.root.position.set(s.x, s.y, 4)
+        e.root.updateMatrix()
+      }
       const u = e.root.userData
       if (s._accent && !e.accentHidden) { scene.cam?.ignore(s._accent); e.accentHidden = true }
       const col = s.fxColor || s.def.color
@@ -603,7 +611,7 @@ export class ThreeLayer {
         const radius = remote ? 12 * 0.5 * (enemy.escala || def.scale || 1) : enemy.radius
         const type = enemy.type || 'grunt'
         st = enemy._r3 = { radius, type, key: `${type}|${radius.toFixed(1)}`, last: null, bank: 0 }
-        scene.cam?.ignore((remote ? [enemy, enemy.glow] : [enemy.sprite, enemy.glow]).filter(Boolean))
+        if (remote) scene.cam?.ignore([enemy, enemy.glow].filter(Boolean)) // en host no hay sprite 2D
       }
       const heading = Number.isFinite(enemy.heading) ? enemy.heading : 0
       const turn = st.last == null ? 0 : Math.atan2(Math.sin(heading - st.last), Math.cos(heading - st.last))
@@ -863,6 +871,13 @@ export class ThreeLayer {
     })
   }
 
+  // ¿Se ve (con margen amplio por la perspectiva inclinada) el punto (x, y)?
+  _inView(x, y, r) {
+    const v = this._cameraView
+    const mx = v.width * 0.35 + r, my = v.height * 0.35 + r
+    return x > v.x - mx && x < v.x + v.width + mx && y > v.y - my && y < v.y + v.height + my
+  }
+
   _updateMeteors(dt) {
     const now = performance.now()
     updateMeteorMaterials(this.meteorBase, now)
@@ -878,7 +893,16 @@ export class ThreeLayer {
           continue
         }
         e.root.scale.setScalar(k)
+        e.root.updateMatrix()
       } else {
+        // Fuera de la vista se saca de la escena: el mapa tiene ~150 y se ven unos pocos.
+        const shown = this._inView(m.x, m.y, m.radius * 6)
+        if (shown !== e.shown) {
+          e.shown = shown
+          if (shown) this.scene.add(e.root)
+          else this.scene.remove(e.root)
+        }
+        if (!shown) continue
         if (e.far !== this.far) {
           // Lejos: solo la roca (sin cristales ni escombros orbitando).
           for (let i = 1; i < e.model.children.length; i++) e.model.children[i].visible = !this.far
@@ -1003,7 +1027,7 @@ export class ThreeLayer {
     this.scene.add(pts)
 
     // onda de choque
-    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })
     const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.3, radius * 0.5, 32), ringMat)
     ring.position.set(x, y, 11)
     this.scene.add(ring)
@@ -1014,7 +1038,7 @@ export class ThreeLayer {
     if (!REDUCED_FX) {
       ring2 = new THREE.Mesh(
         new THREE.RingGeometry(radius * 0.2, radius * 0.28, 32),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
       )
       ring2.position.set(x, y, 11)
       this.scene.add(ring2)

@@ -61,6 +61,7 @@ export class GameScene extends Phaser.Scene {
     this.lasers = []
     this.generals = new Map() // pid -> General (0 = host, 1..3 = clientes). Vacío en cliente.
     this.elapsedMs = 0
+    this._floatPool = null // textos flotantes reciclados (render/fx.js)
     this.placementKey = null
     this._downX = 0
     this._downY = 0
@@ -90,6 +91,7 @@ export class GameScene extends Phaser.Scene {
     this.cursorGfx = this.add.graphics().setDepth(45) // cursores de otros jugadores
     this.remoteCursors = new Map() // host: pid -> {x,y} (última posición recibida)
     this.enemyGrid = new SpatialGrid(48)
+    this.meteorGrid = new SpatialGrid(200)
 
     this.remote = !net.isHost && net.conns.length > 0
 
@@ -184,6 +186,7 @@ export class GameScene extends Phaser.Scene {
         this.enemies.push(enemy)
       },
       enemyGrid: this.enemyGrid,
+      meteorGrid: this.meteorGrid,
       generals: this.generals, // Map pid -> General (lo lee el targeting del Cazador)
     }
 
